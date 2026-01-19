@@ -1,0 +1,370 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { Trophy, Star, ArrowRight, RotateCcw, BookOpen, AlertCircle, CheckCircle, Pencil } from 'lucide-react';
+
+// --- GAME CONTENT DATA ---
+// UPDATES: 
+// 1. All 'correct' verbs are now lowercase to fit grammatically into the sentences.
+// 2. 'options' array is removed; we now derive and shuffle options dynamically from the questions.
+// 3. Animal names in context sentences are now lowercase (e.g., "Sad dogs") unless starting the sentence.
+
+const LEVELS = [
+  {
+    id: 1,
+    title: "Level 1: The Sound Room 🔊",
+    description: "What sound do they make? Choose the correct verb!",
+    questions: [
+      { id: 'l1q1', animal: "Dog", correct: "whimper", context: "Sad dogs ______ softly when they miss their owners.", clue: "It's a crying sound." },
+      { id: 'l1q2', animal: "Cat", correct: "hiss", context: "Angry cats ______ at strangers to warn them away.", clue: "Like a snake sound!" },
+      { id: 'l1q3', animal: "Rabbit", correct: "thump", context: "Scared rabbits ______ their feet loudly to signal danger.", clue: "Hitting the ground hard." },
+      { id: 'l1q4', animal: "Hamster", correct: "squeak", context: "Tiny hamsters ______ loudly when they want a treat.", clue: "High-pitched noise." },
+      { id: 'l1q5', animal: "Tortoise", correct: "grunt", context: "Heavy tortoises ______ as they walk slowly.", clue: "A low, deep sound." }
+    ]
+  },
+  {
+    id: 2,
+    title: "Level 2: Movement Madness 🏃",
+    description: "How do they move? Pick the best action word.",
+    questions: [
+      { id: 'l2q1', animal: "Dog", correct: "sprint", context: "Dogs ______ very fast to catch tennis balls.", clue: "Running at top speed." },
+      { id: 'l2q2', animal: "Cat", correct: "pounce", context: "Cats ______ suddenly onto their toys.", clue: "A sudden jump attack." },
+      { id: 'l2q3', animal: "Rabbit", correct: "hop", context: "Rabbits ______ lightly across the green grass.", clue: "Jumping lightly." },
+      { id: 'l2q4', animal: "Hamster", correct: "scurry", context: "Busy hamsters ______ quickly around their cages.", clue: "Moving with short, fast steps." },
+      { id: 'l2q5', animal: "Tortoise", correct: "plod", context: "Tortoises ______ slowly and heavily along the path.", clue: "Walking heavily and slowly." }
+    ]
+  },
+  {
+    id: 3,
+    title: "Level 3: Feeding Time 🥕",
+    description: "Choose the verb that describes how they eat.",
+    questions: [
+      { id: 'l3q1', animal: "Dog", correct: "drool", context: "Hungry dogs ______ when they see delicious food.", clue: "Saliva falling from the mouth." },
+      { id: 'l3q2', animal: "Cat", correct: "lap up", context: "Cats use their tongues to ______ the milk.", clue: "Drinking with the tongue." },
+      { id: 'l3q3', animal: "Rabbit", correct: "nibble", context: "Rabbits ______ tiny, polite bites of their carrots.", clue: "Small, quick bites." },
+      { id: 'l3q4', animal: "Hamster", correct: "gnaw", context: "Hamsters ______ on wood to sharpen their teeth.", clue: "Chewing on something hard." },
+      { id: 'l3q5', animal: "Tortoise", correct: "munch", context: "Tortoises ______ lettuce noisily and steadily.", clue: "Eating steadily and loudly." }
+    ]
+  },
+  {
+    id: 4,
+    title: "Level 4: Body Language 😺",
+    description: "What are they saying with their bodies?",
+    questions: [
+      { id: 'l4q1', animal: "Dog", correct: "wag", context: "Happy dogs ______ their tails to say hello.", clue: "Moving tail back and forth." },
+      { id: 'l4q2', animal: "Cat", correct: "arch", context: "Scared cats ______ their backs to look bigger.", clue: "Curving the back up high." },
+      { id: 'l4q3', animal: "Rabbit", correct: "twitch", context: "Rabbits ______ their noses to smell the air.", clue: "Quick, small movement." },
+      { id: 'l4q4', animal: "Hamster", correct: "stuff", context: "Greedy hamsters ______ their cheeks with seeds.", clue: "Filling completely." },
+      { id: 'l4q5', animal: "Tortoise", correct: "retreat", context: "Shy tortoises ______ their heads back into their shells.", clue: "Pulling back to hide." }
+    ]
+  },
+  {
+    id: 5,
+    title: "Level 5: The Escape! 🚨",
+    description: "The Climax! Complete the story.",
+    questions: [
+      { id: 'l5q1', animal: "Dog", correct: "bolt", context: "The gate opened! The dog started to ______ wildly onto the street.", clue: "Run away suddenly." },
+      { id: 'l5q2', animal: "Cat", correct: "cower", context: "Terrified by the thunder, the cat tried to ______ under the sofa.", clue: "Hide low in fear." },
+      { id: 'l5q3', animal: "Rabbit", correct: "freeze", context: "Hearing a hawk, the rabbit seemed to ______ instantly.", clue: "Stop moving completely." },
+      { id: 'l5q4', animal: "Hamster", correct: "spin", context: "The hamster continued to ______ wildly on its wheel.", clue: "Turn in circles." },
+      { id: 'l5q5', animal: "Tortoise", correct: "bask", context: "It was sunny, so the tortoise decided to ______ on the rock.", clue: "Lie in the sun." }
+    ]
+  }
+];
+
+// Helper to get animal styles
+const ANIMALS_LOOKUP = {
+  "Dog": { icon: "🐶", bg: "bg-orange-100", border: "border-orange-400", text: "text-orange-800" },
+  "Cat": { icon: "🐱", bg: "bg-blue-100", border: "border-blue-400", text: "text-blue-800" },
+  "Rabbit": { icon: "🐰", bg: "bg-pink-100", border: "border-pink-400", text: "text-pink-800" },
+  "Hamster": { icon: "🐹", bg: "bg-yellow-100", border: "border-yellow-400", text: "text-yellow-800" },
+  "Tortoise": { icon: "🐢", bg: "bg-green-100", border: "border-green-400", text: "text-green-800" }
+};
+
+// Helper to shuffle array
+const shuffleArray = (array) => {
+  const newArray = [...array];
+  for (let i = newArray.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [newArray[i], newArray[j]] = [newArray[j], newArray[i]];
+  }
+  return newArray;
+};
+
+export default function PawsAndTalesGame() {
+  const [gameState, setGameState] = useState('welcome'); // welcome, playing, levelsummary, gameover
+  const [currentLevelIdx, setCurrentLevelIdx] = useState(0);
+  const [currentQIdx, setCurrentQIdx] = useState(0);
+  const [score, setScore] = useState(0);
+  const [feedback, setFeedback] = useState(null); // { type: 'success' | 'error', msg: string }
+  const [animatingCard, setAnimatingCard] = useState(''); // 'shake' or 'pop'
+  
+  // State for shuffled options
+  const [currentOptions, setCurrentOptions] = useState([]);
+
+  const currentLevel = LEVELS[currentLevelIdx];
+  const currentQuestion = currentLevel.questions[currentQIdx];
+  const animalTheme = ANIMALS_LOOKUP[currentQuestion.animal];
+
+  // Effect to shuffle options whenever the level changes
+  useEffect(() => {
+    // Get all correct answers for this level
+    const correctAnswers = LEVELS[currentLevelIdx].questions.map(q => q.correct);
+    // Shuffle them
+    setCurrentOptions(shuffleArray(correctAnswers));
+  }, [currentLevelIdx]);
+
+  const playSound = (type) => {
+    // Visual feedback handled by state
+  };
+
+  const handleAnswer = (selectedVerb) => {
+    if (feedback) return; // Block input during feedback
+
+    const isCorrect = selectedVerb === currentQuestion.correct;
+
+    if (isCorrect) {
+      // CORRECT ANSWER: Score, Feedback, then NEXT Question
+      setScore(s => s + 20); 
+      setFeedback({ type: 'success', msg: `Correct! "${selectedVerb}" is the right action.` });
+      setAnimatingCard('pop');
+      playSound('ding');
+
+      setTimeout(() => {
+        setFeedback(null);
+        setAnimatingCard('');
+        
+        if (currentQIdx < currentLevel.questions.length - 1) {
+          setCurrentQIdx(prev => prev + 1);
+        } else {
+          setGameState('levelsummary');
+        }
+      }, 1800); 
+
+    } else {
+      // WRONG ANSWER: Feedback, Reset, SAME Question (Second Chance)
+      setFeedback({ type: 'error', msg: `Not quite! Hint: ${currentQuestion.clue}` });
+      setAnimatingCard('shake');
+      playSound('buzz');
+
+      setTimeout(() => {
+        setFeedback(null);
+        setAnimatingCard('');
+        // We do NOT increment currentQIdx here, letting them try again
+      }, 1500);
+    }
+  };
+
+  const nextLevel = () => {
+    if (currentLevelIdx < LEVELS.length - 1) {
+      setCurrentLevelIdx(prev => prev + 1);
+      setCurrentQIdx(0);
+      setGameState('playing');
+    } else {
+      setGameState('gameover');
+    }
+  };
+
+  const resetGame = () => {
+    setScore(0);
+    setCurrentLevelIdx(0);
+    setCurrentQIdx(0);
+    setGameState('welcome');
+  };
+
+  // --- SCREENS ---
+
+  if (gameState === 'welcome') {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[500px] p-6 bg-gradient-to-b from-blue-50 to-blue-100 rounded-xl text-center font-sans">
+        <div className="bg-white p-4 rounded-full shadow-lg mb-6">
+          <Trophy size={48} className="text-yellow-500" />
+        </div>
+        <h1 className="text-4xl font-extrabold text-blue-900 mb-2">Paws & Tales</h1>
+        <h2 className="text-xl text-blue-600 font-bold mb-6">Junior Pet Keeper Training</h2>
+        <p className="max-w-md text-gray-600 mb-8 text-lg">
+          Welcome to the shelter! 
+          <br/><br/>
+          Your job is to <strong>complete the sentences</strong> by choosing the correct action verb for each animal.
+        </p>
+        <button 
+          onClick={() => setGameState('playing')}
+          className="px-8 py-4 bg-blue-600 hover:bg-blue-700 text-white text-xl font-bold rounded-full shadow-xl transition-all hover:scale-105 flex items-center gap-2"
+        >
+          Start Shift <ArrowRight />
+        </button>
+      </div>
+    );
+  }
+
+  if (gameState === 'levelsummary') {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[500px] p-6 bg-green-50 rounded-xl text-center">
+        <div className="animate-bounce mb-4">
+          <Star size={64} className="text-yellow-400 fill-yellow-400" />
+        </div>
+        <h2 className="text-3xl font-bold text-green-800 mb-2">Level Complete!</h2>
+        <p className="text-gray-600 mb-6 text-lg">Current Score: <span className="font-bold text-green-700">{score}</span></p>
+        
+        <div className="bg-white p-4 rounded-lg shadow-sm border border-green-200 max-w-sm w-full mb-8">
+          <h3 className="font-bold text-gray-700 mb-2 border-b pb-2">Completed: {currentLevel.title}</h3>
+          <p className="text-sm text-gray-500">Get ready for the next challenge!</p>
+        </div>
+
+        <button 
+          onClick={nextLevel}
+          className="px-8 py-3 bg-green-600 hover:bg-green-700 text-white text-lg font-bold rounded-full shadow-lg transition-transform hover:scale-105 flex items-center gap-2"
+        >
+          {currentLevelIdx < LEVELS.length - 1 ? "Next Level" : "Finish Game"} <ArrowRight />
+        </button>
+      </div>
+    );
+  }
+
+  if (gameState === 'gameover') {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[600px] p-6 bg-purple-50 rounded-xl text-center">
+        <Trophy size={80} className="text-yellow-500 mb-6" />
+        <h1 className="text-4xl font-bold text-purple-900 mb-2">Training Complete!</h1>
+        <p className="text-xl text-purple-700 mb-8">Final Score: {score} / 500</p>
+        
+        <div className="bg-white p-6 rounded-xl shadow-lg border border-purple-100 max-w-3xl w-full text-left mb-8">
+          <div className="flex items-center gap-2 mb-4 border-b border-purple-100 pb-2">
+            <Pencil className="text-purple-600" />
+            <h3 className="font-bold text-xl text-gray-800">Final Challenge</h3>
+          </div>
+          
+          <div className="mb-6 p-4 bg-purple-50 rounded-lg border border-purple-200">
+             <p className="text-purple-900 font-bold text-lg mb-1">
+               Activity: Pick 2 words & Draw!
+             </p>
+             <p className="text-gray-700">
+               Look at the words below. Pick <strong>2 words</strong> to make a sentence, then <strong>draw a picture</strong> to illustrate it!
+             </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {LEVELS.map((level) => (
+              <div key={level.id} className="bg-gray-50 p-3 rounded-lg border border-gray-100">
+                 <div className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">{level.title.split(':')[1]}</div>
+                 <div className="flex flex-wrap gap-2">
+                   {level.questions.map(q => (
+                     <span key={q.correct} className="px-2 py-1 bg-white text-gray-700 rounded border border-gray-200 text-sm font-medium capitalize shadow-sm">
+                       {q.correct}
+                     </span>
+                   ))}
+                 </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <button 
+          onClick={resetGame}
+          className="px-6 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-full transition-colors flex items-center gap-2"
+        >
+          <RotateCcw size={16} /> Play Again
+        </button>
+      </div>
+    );
+  }
+
+  // --- PLAYING STATE ---
+  return (
+    <div className="max-w-4xl mx-auto bg-gray-50 min-h-screen sm:min-h-[600px] sm:rounded-xl shadow-xl overflow-hidden font-sans border border-gray-200 flex flex-col">
+      {/* Header */}
+      <div className="bg-blue-600 p-4 text-white shadow-md z-10">
+        <div className="flex justify-between items-center mb-2">
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-lg opacity-90">Level {currentLevelIdx + 1}:</span>
+            <span className="font-light">{currentLevel.title.split(':')[1]}</span>
+          </div>
+          <div className="bg-blue-800 px-4 py-1 rounded-full flex items-center gap-2 shadow-inner">
+            <Star size={16} className="text-yellow-400 fill-yellow-400" />
+            <span className="font-bold font-mono">{score}</span>
+          </div>
+        </div>
+        {/* Progress Bar */}
+        <div className="w-full bg-blue-800 h-2 rounded-full overflow-hidden">
+          <div 
+            className="bg-yellow-400 h-full transition-all duration-500"
+            style={{ width: `${((currentQIdx) / 5) * 100}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Game Area */}
+      <div className="flex-1 flex flex-col p-4 sm:p-6 relative">
+        
+        {/* The "Sentence Card" (Shows Animal + Context) */}
+        <div className="flex-1 flex flex-col items-center justify-center min-h-[200px] mb-6">
+          <div className={`
+            w-full max-w-lg p-6 rounded-2xl shadow-xl border-b-4 text-center
+            transition-all duration-300 transform
+            ${animalTheme.bg} ${animalTheme.border}
+            ${animatingCard === 'shake' ? 'animate-[shake_0.5s_ease-in-out] border-red-400' : ''}
+            ${animatingCard === 'pop' ? 'scale-105 border-green-400' : ''}
+          `}>
+            {/* Animal Icon Display */}
+            <div className="text-6xl mb-4 drop-shadow-md">{animalTheme.icon}</div>
+            
+            <p className="text-xl text-gray-800 font-medium leading-relaxed bg-white/60 p-4 rounded-lg border border-white/50 shadow-sm">
+              {/* Render context with bold blank */}
+              {currentQuestion.context.split('______').map((part, i, arr) => (
+                <React.Fragment key={i}>
+                  {part}
+                  {i < arr.length - 1 && (
+                    <span className="inline-block border-b-4 border-dashed border-gray-400 w-24 mx-1"></span>
+                  )}
+                </React.Fragment>
+              ))}
+            </p>
+            
+            {/* Feedback Message Overlay */}
+            {feedback && (
+              <div className={`
+                mt-4 p-2 rounded-lg font-bold flex items-center justify-center gap-2 animate-pulse bg-white/90 shadow-sm
+                ${feedback.type === 'success' ? 'text-green-600' : 'text-red-600'}
+              `}>
+                {feedback.type === 'success' ? <CheckCircle size={20}/> : <AlertCircle size={20}/>}
+                {feedback.msg}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* The Verb Options (Buttons) */}
+        <div>
+          <p className="text-center text-gray-400 text-sm mb-3 font-bold uppercase tracking-wider">Choose the correct verb</p>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            {currentOptions.map((verb) => {
+              const isActive = !feedback; // Disable if showing feedback
+              return (
+                <button
+                  key={verb}
+                  onClick={() => handleAnswer(verb)}
+                  disabled={!isActive}
+                  className={`
+                    py-4 px-2 rounded-xl font-bold text-gray-700 shadow-sm border-2 border-gray-200 bg-white
+                    transition-all duration-100 capitalize
+                    ${isActive ? 'hover:-translate-y-1 hover:shadow-md hover:border-blue-300 active:scale-95 hover:text-blue-600 cursor-pointer' : 'opacity-60 cursor-default'}
+                  `}
+                >
+                  {verb}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+      </div>
+
+      {/* Tailwind Custom Animation Style */}
+      <style>{`
+        @keyframes shake {
+          0%, 100% { transform: translateX(0); }
+          25% { transform: translateX(-5px); }
+          75% { transform: translateX(5px); }
+        }
+      `}</style>
+    </div>
+  );
+}
